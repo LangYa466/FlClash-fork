@@ -133,7 +133,9 @@ void main() {
     );
     expect(
       () => homebrewAssetNames(
-        _read(homebrewCaskTemplate).replaceFirst('FlClash-', 'FlClash-LINE-'),
+        _read(
+          homebrewCaskTemplate,
+        ).replaceFirst('/FlClash-#', '/FlClash-LINE-#'),
         _version,
       ),
       throwsA(isA<PackageError>()),
