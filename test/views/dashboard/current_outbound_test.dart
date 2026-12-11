@@ -315,7 +315,7 @@ void main() {
         initProvider.overrideWithBuild((_, _) => true),
         profilesProvider.overrideWithValue(profiles),
         outboundIpProbeProvider.overrideWith(_Ips.new),
-          setupActionProvider.overrideWith(_RecordingSetupAction.new),
+        setupActionProvider.overrideWith(_RecordingSetupAction.new),
         suspendProvider.overrideWithValue(suspended),
       ],
     );
