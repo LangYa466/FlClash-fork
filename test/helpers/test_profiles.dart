@@ -10,7 +10,7 @@ class TestProfiles extends Profiles {
   List<Profile> build() => initial;
 
   @override
-  void put(Profile profile, {Iterable<int> renameIn = const []}) {
+  void put(Profile profile) {
     final next = List<Profile>.from(state);
     final index = next.indexWhere((item) => item.id == profile.id);
     if (index == -1) {
@@ -38,6 +38,16 @@ class TestProfiles extends Profiles {
     final next = List<Profile>.from(state);
     next[index] = builder(state[index]);
     state = next;
+  }
+
+  @override
+  void updateWhere(
+    bool Function(Profile profile) test,
+    Profile Function(Profile profile) builder,
+  ) {
+    state = [
+      for (final profile in state) test(profile) ? builder(profile) : profile,
+    ];
   }
 
   void replace(List<Profile> profiles) {

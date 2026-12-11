@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -62,22 +63,6 @@ class DavSetting extends _$DavSetting with AutoDisposeNotifierMixin {
 }
 
 @riverpod
-class OverrideDns extends _$OverrideDns with AutoDisposeNotifierMixin {
-  @override
-  bool build() {
-    return false;
-  }
-}
-
-@riverpod
-class OverrideNtp extends _$OverrideNtp with AutoDisposeNotifierMixin {
-  @override
-  bool build() {
-    return false;
-  }
-}
-
-@riverpod
 class HotKeyActions extends _$HotKeyActions with AutoDisposeNotifierMixin {
   @override
   List<HotKeyAction> build() {
@@ -101,6 +86,19 @@ class _PatchClashConfig extends _$PatchClashConfig
   PatchClashConfig build() {
     return const PatchClashConfig();
   }
+
+  @override
+  set value(PatchClashConfig value) {
+    if (isUsableMixedPort(value.mixedPort)) {
+      state = value;
+      return;
+    }
+    commonPrint.log(
+      'mixed-port ${value.mixedPort} refused, kept ${state.mixedPort}',
+      logLevel: LogLevel.warning,
+    );
+    state = value.copyWith(mixedPort: state.mixedPort);
+  }
 }
 
 @riverpod
@@ -120,8 +118,6 @@ Config _config(Ref ref) {
   final themeProps = ref.watch(themeSettingProvider);
   final currentProfileId = ref.watch(currentProfileIdProvider);
   final davProps = ref.watch(davSettingProvider);
-  final overrideDns = ref.watch(overrideDnsProvider);
-  final overrideNtp = ref.watch(overrideNtpProvider);
   final hotKeyActions = ref.watch(hotKeyActionsProvider);
   final proxiesStyleProps = ref.watch(proxiesStyleSettingProvider);
   final patchClashConfig = ref.watch(patchClashConfigProvider);
@@ -134,8 +130,6 @@ Config _config(Ref ref) {
     themeProps: themeProps,
     currentProfileId: currentProfileId,
     davProps: davProps,
-    overrideDns: overrideDns,
-    overrideNtp: overrideNtp,
     hotKeyActions: hotKeyActions,
     proxiesStyleProps: proxiesStyleProps,
     patchClashConfig: patchClashConfig,
@@ -151,12 +145,11 @@ void writeConfig(Ref ref, Config config) {
   ref.read(themeSettingProvider.notifier).value = config.themeProps;
   ref.read(currentProfileIdProvider.notifier).value = config.currentProfileId;
   ref.read(davSettingProvider.notifier).value = config.davProps;
-  ref.read(overrideDnsProvider.notifier).value = config.overrideDns;
-  ref.read(overrideNtpProvider.notifier).value = config.overrideNtp;
   ref.read(hotKeyActionsProvider.notifier).value = config.hotKeyActions;
   ref.read(proxiesStyleSettingProvider.notifier).value =
       config.proxiesStyleProps;
-  ref.read(patchClashConfigProvider.notifier).value = config.patchClashConfig;
+  ref.read(patchClashConfigProvider.notifier).value = config.patchClashConfig
+      .ensureControllerSecret();
   ref.read(excludeSSIDsProvider.notifier).value = config.excludeSSIDs;
 }
 
@@ -171,8 +164,6 @@ List<Override> buildConfigOverrides(Config config) {
       (_, _) => config.currentProfileId,
     ),
     davSettingProvider.overrideWithBuild((_, _) => config.davProps),
-    overrideDnsProvider.overrideWithBuild((_, _) => config.overrideDns),
-    overrideNtpProvider.overrideWithBuild((_, _) => config.overrideNtp),
     hotKeyActionsProvider.overrideWithBuild((_, _) => config.hotKeyActions),
     proxiesStyleSettingProvider.overrideWithBuild(
       (_, _) => config.proxiesStyleProps,

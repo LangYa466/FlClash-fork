@@ -26,7 +26,7 @@ void main() {
 
       expect(dateTime.show, '2026-05-27');
       expect(dateTime.showFull, '2026-05-27 14:03:09');
-      expect(dateTime.showTime, ' 14:03:09');
+      expect(dateTime.showTime, '14:03:09');
     });
 
     test('formats offset timestamps in the system time zone', () {
@@ -102,6 +102,18 @@ void main() {
               .subtract(const Duration(days: 4))
               .getLastUpdateTimeDesc(buildContext),
           l10n.daysAgo(4),
+        );
+        expect(
+          now
+              .subtract(const Duration(minutes: 5))
+              .getLastUpdateTimeDesc(buildContext, compact: true),
+          '5m ago',
+        );
+        expect(
+          now
+              .subtract(const Duration(days: 60))
+              .getLastUpdateTimeDesc(buildContext, compact: true),
+          '2mo ago',
         );
       },
     );
