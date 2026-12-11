@@ -181,23 +181,19 @@ void main() {
       expect(path, '/bot1:token/sendMessage');
     });
 
-    test(
-      'gives up on a bot that never answers',
-      () async {
-        server.listen((_) {});
+    test('gives up on a bot that never answers', () async {
+      server.listen((_) {});
 
-        expect(
-          await postToTelegram(
-            {'text': 'hi'},
-            '1:token',
-            api: api(),
-            timeout: const Duration(milliseconds: 200),
-          ),
-          startsWith('Telegram could not be reached'),
-        );
-      },
-      timeout: const Timeout(Duration(seconds: 10)),
-    );
+      expect(
+        await postToTelegram(
+          {'text': 'hi'},
+          '1:token',
+          api: api(),
+          timeout: const Duration(milliseconds: 200),
+        ),
+        startsWith('Telegram could not be reached'),
+      );
+    }, timeout: const Timeout(Duration(seconds: 10)));
 
     test('reports a dropped connection without the token', () async {
       server.listen((request) async {
