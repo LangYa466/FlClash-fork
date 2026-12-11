@@ -2,19 +2,59 @@ part of '../state.dart';
 
 @riverpod
 UpdateParams updateParams(Ref ref) {
-  final routeMode = ref.watch(
-    networkSettingProvider.select((state) => state.routeMode),
-  );
   final authentication = ref.watch(
     networkSettingProvider.select((state) => state.authentication),
   );
+  final options = ref.watch(coreOptionsProvider);
   return ref.watch(
     patchClashConfigProvider.select(
       (state) => state.toUpdateParams(
-        routeMode: routeMode,
         authentication: authentication.credentials,
+        options: options,
       ),
     ),
+  );
+}
+
+@riverpod
+CoreOptions coreOptions(Ref ref) {
+  final (:testUrl, :mitmCapture) = ref.watch(
+    patchClashConfigProvider.select(
+      (state) => (testUrl: state.testUrl, mitmCapture: state.mitm.capture),
+    ),
+  );
+  final (:checkCertificate, :delayTestTimeout) = ref.watch(
+    appSettingProvider.select(
+      (state) => (
+        checkCertificate: state.checkCertificate,
+        delayTestTimeout: state.delayTestTimeout,
+      ),
+    ),
+  );
+  return CoreOptions(
+    testUrl: testUrl,
+    skipCertVerify: !checkCertificate,
+    delayTestTimeout: delayTestTimeout,
+    mitmCapture: rsFeature && mitmCapture,
+  );
+}
+
+@riverpod
+({PatchClashConfig patchConfig, bool appendSystemDns, bool bypassPrivateRoute})
+setupPatch(Ref ref) {
+  return (
+    patchConfig: ref.watch(
+      patchClashConfigProvider.select((state) => state.setupOnly),
+    ),
+    appendSystemDns: ref.watch(
+      networkSettingProvider.select((state) => state.appendSystemDns),
+    ),
+    // Android's VPN service takes it on its next start instead.
+    bypassPrivateRoute:
+        system.isDesktop &&
+        ref.watch(
+          networkSettingProvider.select((state) => state.bypassPrivateRoute),
+        ),
   );
 }
 
@@ -35,13 +75,17 @@ TrayState trayState(Ref ref) {
   );
   final appSetting = ref.watch(
     appSettingProvider.select(
-      (state) =>
-          (autoLaunch: state.autoLaunch, showTrayTitle: state.showTrayTitle),
+      (state) => (
+        autoLaunch: state.autoLaunch,
+        showTrayTitle: state.showTrayTitle,
+        monochromeTrayIcon: state.monochromeTrayIcon,
+      ),
     ),
   );
   final groups = ref.watch(currentGroupsStateProvider).value;
   final selectedMap = ref.watch(selectedMapProvider);
   final safeMode = ref.watch(safeModeProvider);
+  final suspended = ref.watch(suspendProvider);
   final hotKeys = _trayHotKeys(ref);
 
   return TrayState(
@@ -51,9 +95,11 @@ TrayState trayState(Ref ref) {
     systemProxy: systemProxy,
     tunEnable: clashConfig.tunEnable,
     isStart: isStart,
+    suspended: isStart && suspended,
     groups: groups,
     selectedMap: selectedMap,
     showTrayTitle: appSetting.showTrayTitle,
+    monochromeTrayIcon: appSetting.monochromeTrayIcon,
     safeMode: safeMode,
     hotKeys: hotKeys,
   );
@@ -81,7 +127,7 @@ Map<String, Map<String, int>> trayDelays(Ref ref) {
   final allGroups = ref.watch(groupsProvider);
   final selectedMap = ref.watch(selectedMapProvider);
   final defaultTestUrl = ref.watch(
-    appSettingProvider.select((state) => state.testUrl),
+    patchClashConfigProvider.select((state) => state.testUrl),
   );
   final delays = <String, Map<String, int>>{};
   for (final group in groups) {
@@ -118,27 +164,6 @@ TrayTitleState trayTitleState(Ref ref) {
 }
 
 @riverpod
-VpnState vpnState(Ref ref) {
-  final vpnProps = ref.watch(vpnSettingProvider);
-  final stack = ref.watch(
-    patchClashConfigProvider.select((state) => state.tun.stack),
-  );
-  return VpnState(stack: stack, vpnProps: vpnProps);
-}
-
-@riverpod
-PackageListSelectorState packageListSelectorState(Ref ref) {
-  final packages = ref.watch(packagesProvider);
-  final accessControlProps = ref.watch(
-    vpnSettingProvider.select((state) => state.accessControlProps),
-  );
-  return PackageListSelectorState(
-    packages: packages,
-    accessControlProps: accessControlProps,
-  );
-}
-
-@riverpod
 HotKeyAction getHotKeyAction(Ref ref, HotAction hotAction) {
   return ref.watch(
     hotKeyActionsProvider.select((state) {
@@ -146,24 +171,6 @@ HotKeyAction getHotKeyAction(Ref ref, HotAction hotAction) {
       return index != -1 ? state[index] : HotKeyAction(action: hotAction);
     }),
   );
-}
-
-@riverpod
-bool shouldPatchSystemDns(Ref ref) {
-  final autoSetSystemDns = ref.watch(
-    networkSettingProvider.select((state) => state.autoSetSystemDns),
-  );
-  if (!autoSetSystemDns || ref.watch(safeModeProvider)) {
-    return false;
-  }
-  final isStart = ref.watch(runTimeProvider.select((state) => state != null));
-  final tunEnable = ref.watch(
-    patchClashConfigProvider.select((state) => state.tun.enable),
-  );
-  final authorizationState = ref.watch(authorizedTunEnableProvider);
-  return isStart &&
-      tunEnable &&
-      authorizationState == TunAuthorizationState.authorized;
 }
 
 @riverpod
@@ -182,72 +189,108 @@ SharedState sharedState(Ref ref) {
       (state) => (
         onlyStatisticsProxy: state.onlyStatisticsProxy,
         showStopAction: state.showNotificationStopAction,
-        crashlytics: state.crashlytics,
-        testUrl: state.testUrl,
+        checkCertificate: state.checkCertificate,
       ),
     ),
   );
+  final currentProfileName = currentProfile.label;
+  final selectedMap = currentProfile.selectedMap;
+  final onlyStatisticsProxy = appSetting.onlyStatisticsProxy;
+  return SharedState(
+    currentProfileName: currentProfileName,
+    onlyStatisticsProxy: onlyStatisticsProxy,
+    showStopAction: appSetting.showStopAction,
+    stopText: currentAppLocalizations.stop,
+    stopTip: currentAppLocalizations.stopVpn,
+    startTip: currentAppLocalizations.startVpn,
+    localNetworkTip: currentAppLocalizations.localNetworkDeniedTip,
+    setupParams: SetupParams(
+      selectedMap: selectedMap,
+      options: ref.watch(coreOptionsProvider),
+    ),
+    vpnOptions: ref.watch(vpnOptionsProvider).value,
+    mitm: ref.watch(
+      patchClashConfigProvider.select((config) => config.mitm.enable),
+    ),
+  );
+}
+
+@Riverpod(keepAlive: true)
+Future<List<String>> vpnRouteAddress(Ref ref) async {
+  final modules = ref.watch(mitmModuleNetworkProvider.future);
+  final routes = ref.watch(
+    patchClashConfigProvider.select(
+      (state) => Tun(
+        routeAddress: state.tun.routeAddress,
+        routeExcludeAddress: state.tun.routeExcludeAddress,
+      ),
+    ),
+  );
+  final bypassPrivateRoute = ref.watch(
+    networkSettingProvider.select((state) => state.bypassPrivateRoute),
+  );
+  final network = await modules;
+  return routes
+      .copyWith(
+        routeAddress: routes.routeAddress.isEmpty
+            ? const []
+            : {...routes.routeAddress, ...network.routeAddress}.toList(),
+        routeExcludeAddress: {
+          ...routes.routeExcludeAddress,
+          ...?network.routeExcludeAddress?.values,
+        }.toList(),
+      )
+      .vpnRouteAddress(bypassPrivateRoute: bypassPrivateRoute);
+}
+
+@Riverpod(keepAlive: true)
+Future<VpnOptions> vpnOptions(Ref ref) async {
   final networkSetting = ref.watch(
     networkSettingProvider.select(
       (state) => (
         bypassDomain: state.bypassDomain,
-        routeMode: state.routeMode,
         authenticated: state.authentication.credentials.isNotEmpty,
       ),
     ),
   );
   final clashConfig = ref.watch(
     patchClashConfigProvider.select(
-      (state) => (
-        stack: state.tun.stack.name,
-        mixedPort: state.mixedPort,
-        routeAddress: state.tun.resolveRouteAddress(networkSetting.routeMode),
-      ),
+      (state) => (tun: state.tun, mixedPort: state.mixedPort),
     ),
   );
   final vpnSetting = ref.watch(vpnSettingProvider);
   final safeMode = ref.watch(safeModeProvider);
-  final currentProfileName = currentProfile.label;
-  final selectedMap = currentProfile.selectedMap;
-  final onlyStatisticsProxy = appSetting.onlyStatisticsProxy;
-  final crashlytics = appSetting.crashlytics;
-  final testUrl = appSetting.testUrl;
-  final stack = clashConfig.stack;
-  final port = clashConfig.mixedPort;
-  return SharedState(
-    currentProfileName: currentProfileName,
-    onlyStatisticsProxy: onlyStatisticsProxy,
-    showStopAction: appSetting.showStopAction,
-    stopText: currentAppLocalizations.stop,
-    crashlytics: crashlytics,
-    stopTip: currentAppLocalizations.stopVpn,
-    startTip: currentAppLocalizations.startVpn,
-    localNetworkTip: currentAppLocalizations.localNetworkDeniedTip,
-    setupParams: SetupParams(selectedMap: selectedMap, testUrl: testUrl),
-    vpnOptions: VpnOptions(
-      enable: vpnSetting.enable && !safeMode,
-      stack: stack,
-      // VpnService.setHttpProxy cannot carry credentials, so an authenticated
-      // mixed port must not be declared as the system HTTP proxy; traffic
-      // still flows through TUN.
-      systemProxy:
-          vpnSetting.systemProxy && !networkSetting.authenticated && !safeMode,
-      port: port,
-      ipv6: vpnSetting.ipv6,
-      dnsHijacking: vpnSetting.dnsHijacking,
-      accessControlProps: vpnSetting.accessControlProps,
-      allowBypass: vpnSetting.allowBypass,
-      bypassDomain: networkSetting.bypassDomain,
-      routeAddress: clashConfig.routeAddress,
-    ),
+  final routeAddress = ref.watch(vpnRouteAddressProvider.future);
+  final modules = ref.watch(mitmModuleNetworkProvider.future);
+  final tun = clashConfig.tun;
+  return VpnOptions(
+    enable: vpnSetting.enable && !safeMode,
+    stack: tun.stack.name,
+    // VpnService.setHttpProxy cannot carry credentials, so an authenticated
+    // mixed port is left to TUN instead of declared as the system proxy.
+    systemProxy:
+        vpnSetting.systemProxy && !networkSetting.authenticated && !safeMode,
+    port: clashConfig.mixedPort,
+    ipv6: vpnSetting.ipv6,
+    dnsHijacking: vpnSetting.dnsHijacking,
+    accessControlProps: vpnSetting.accessControlProps,
+    allowBypass: vpnSetting.allowBypass,
+    bypassDomain:
+        (await modules).bypassDomain?.applyTo(networkSetting.bypassDomain) ??
+        networkSetting.bypassDomain,
+    routeAddress: await routeAddress,
+    mtu: tun.mtu,
+    congestionController: tun.congestionController,
   );
 }
 
 @riverpod
 class AccessControlState extends _$AccessControlState
     with AutoDisposeNotifierMixin {
+  /// A draft of the saved props, which the access page edits until it saves.
   @override
-  AccessControlProps build() => const AccessControlProps();
+  AccessControlProps build() =>
+      ref.read(vpnSettingProvider.select((state) => state.accessControlProps));
 }
 
 @riverpod
@@ -255,4 +298,34 @@ bool suspend(Ref ref) {
   final currentSSID = ref.watch(currentSSIDProvider);
   final excludeSSIDs = ref.watch(excludeSSIDsProvider);
   return excludeSSIDs.contains(currentSSID);
+}
+
+/// Keeps a start on screen for [minimumStart] so a fast restart does not flash.
+@riverpod
+class HeldCoreStatus extends _$HeldCoreStatus {
+  static const minimumStart = Duration(milliseconds: 1500);
+
+  Timer? _hold;
+
+  @override
+  CoreStatus build() {
+    ref.onDispose(() => _hold?.cancel());
+    ref.listen(coreStatusProvider, (_, next) {
+      switch (next) {
+        case CoreStatus.connecting:
+          _hold ??= Timer(minimumStart, () {
+            _hold = null;
+            state = ref.read(coreStatusProvider);
+          });
+          state = next;
+        case CoreStatus.disconnected:
+          _hold?.cancel();
+          _hold = null;
+          state = next;
+        case CoreStatus.connected:
+          if (_hold == null) state = next;
+      }
+    });
+    return ref.read(coreStatusProvider);
+  }
 }

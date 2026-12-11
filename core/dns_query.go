@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"strings"
@@ -9,6 +9,7 @@ import (
 )
 
 type DnsQuery struct {
+	Id        uint64    `json:"id"`
 	Domain    string    `json:"domain"`
 	Type      string    `json:"type"`
 	Initiator string    `json:"initiator"`

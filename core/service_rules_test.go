@@ -1,4 +1,4 @@
-package main
+package core
 
 import (
 	"net/http"
@@ -90,6 +90,21 @@ func TestTikTokRegionReadsTheAppContext(t *testing.T) {
 	}
 }
 
+func TestBilibiliStatusReadsTheLeadingCode(t *testing.T) {
+	cases := map[string]string{
+		`{"code":0,"message":"success","result":{"code":0,"accept_format":"hdf`: serviceAvailable,
+		`{"code":-10403,"message":"region locked"}`:                             serviceUnsupportedRegion,
+		`{"code":-412,"message":"request blocked"}`:                             serviceFailed,
+		`{"message":"success","result":{"code":0}}`:                             serviceFailed,
+		"": serviceFailed,
+	}
+	for body, want := range cases {
+		if got := bilibiliStatus(body); got != want {
+			t.Errorf("bilibiliStatus(%q) = %q, want %q", body, got, want)
+		}
+	}
+}
+
 func TestSpotifyRegionPrefersTheRedirectedPath(t *testing.T) {
 	redirected := &ProbeResult{Url: "https://www.spotify.com/de-de/", Body: `{"countryCode":"US"}`}
 	if got := spotifyRegion(redirected); got != "de" {
@@ -137,5 +152,60 @@ func TestDisneyAndPrimePatterns(t *testing.T) {
 	}
 	if got := firstSubmatch(primeRegionPattern, `{"currentTerritory":"NL"}`); got != "NL" {
 		t.Errorf("territory = %q", got)
+	}
+}
+
+// Google's list of Gemini regions (support.google.com/gemini/answer/13575153)
+// names Hong Kong and Macau.
+func TestGeminiItemJudgesTheRegionItReads(t *testing.T) {
+	cases := map[string]struct{ status, region string }{
+		"HKG": {serviceAvailable, "HK"},
+		"MAC": {serviceAvailable, "MO"},
+		"JPN": {serviceAvailable, "JP"},
+		"CHN": {serviceUnsupportedRegion, "CN"},
+		"RUS": {serviceUnsupportedRegion, "RU"},
+	}
+	for code, want := range cases {
+		item := geminiItem(&ProbeResult{StatusCode: 200, Body: "[[" + geminiRegionMarker + code + `"]]`})
+		if item.Status != want.status || item.Region != want.region {
+			t.Errorf("%s: item = %+v, want %s in %s", code, item, want.status, want.region)
+		}
+	}
+}
+
+func TestClaudeItemReportsTheAddressTheServiceSaw(t *testing.T) {
+	item := claudeItem(&ProbeResult{StatusCode: 200, Body: "fl=abc\nip=198.51.100.9\nloc=US\n"})
+	if item.Ip != "198.51.100.9" || item.Region != "US" || item.Status != serviceAvailable {
+		t.Errorf("item = %+v, want the trace's address and region", item)
+	}
+}
+
+func TestReadChatGptTraceReportsTheAddressTheServiceSaw(t *testing.T) {
+	item := ServiceCheckItem{Status: serviceAvailable}
+	readChatGptTrace(&item, &ProbeResult{StatusCode: 200, Body: "ip=2001:db8::7\nloc=JP\n"})
+	if item.Ip != "2001:db8::7" || item.Region != "JP" {
+		t.Errorf("item = %+v, want the trace's address and region", item)
+	}
+
+	unanswered := ServiceCheckItem{Status: serviceAvailable}
+	readChatGptTrace(&unanswered, &ProbeResult{Error: probeErrorTimeout})
+	if unanswered.Ip != "" || unanswered.Region != "" {
+		t.Errorf("item = %+v, want nothing from a trace that never answered", unanswered)
+	}
+}
+
+func TestTraceIpKeepsOnlyAnAddress(t *testing.T) {
+	for body, want := range map[string]string{
+		"ip=203.0.113.7\n":          "203.0.113.7",
+		"ip=::ffff:203.0.113.7\n":   "203.0.113.7",
+		"ip=2001:db8::1\n":          "2001:db8::1",
+		"ip=<html>blocked\n":        "",
+		"ip=\nloc=US\n":             "",
+		"loc=US\n":                  "",
+		"<html>ip=203.0.113.7</>\n": "",
+	} {
+		if got := traceIp(body); got != want {
+			t.Errorf("traceIp(%q) = %q, want %q", body, got, want)
+		}
 	}
 }
