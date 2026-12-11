@@ -148,6 +148,15 @@ jobs:
             plugins/rust_api/rust
           cache-directories: .dart_tool/hooks_runner
 
+      - name: Provide unzip for the Flutter action
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          printf '%s\n' '#!/bin/bash' \
+            'powershell -NoProfile -Command "Expand-Archive -Force -Path \"$(cygpath -w "$3")\" -DestinationPath \"$(cygpath -w "$5")\""' \
+            > /usr/bin/unzip
+          chmod +x /usr/bin/unzip
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -445,6 +454,15 @@ jobs:
 
       # Stable publishes no Windows or Linux arm64 archive; master makes the action
       # clone the SDK at the pinned tag and let it fetch the host's own Dart SDK.
+      - name: Provide unzip for the Flutter action
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          printf '%s\n' '#!/bin/bash' \
+            'powershell -NoProfile -Command "Expand-Archive -Force -Path \"$(cygpath -w "$3")\" -DestinationPath \"$(cygpath -w "$5")\""' \
+            > /usr/bin/unzip
+          chmod +x /usr/bin/unzip
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
