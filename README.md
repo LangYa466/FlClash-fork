@@ -34,12 +34,13 @@
 ### 本 fork 修改的内容
 
 - **更新检测**：改为读取 [LangYa466/FlClash-fork](https://github.com/LangYa466/FlClash-fork) 的最新 Release，
-  tag 形如 `v0.9.4`，版本号高于当前版本才会提示更新。
+  tag 形如 `v0.9.5`，版本号高于当前版本才会提示更新。
 - **链接**：关于页、Issue 模板、Release 模板、徽章和构建脚本中的仓库地址改为本仓库，Telegram 频道改为
   [t.me/langya_channel](https://t.me/langya_channel)。
 - **CI 发布**：打 `v*` 标签（或手动运行 Build 工作流并填写 `tag`）后，只在本仓库构建并发布 GitHub Release 与 `SHA256SUMS`。
   构建不再要求 Android 签名密钥，APK 使用 debug 签名，所以没有稳定的签名身份，覆盖安装前请确认来源。
-- **版本号**：本 fork 自己编号（当前 `0.9.4`），与上游版本号不对应。
+- **mihomo 内核**：在上游固定的内核提交之上，应用 `core/patches/` 里的补丁，把内核更新到 mihomo v1.19.35，构建时由 `tool/apply_core_patches.sh` 自动应用。
+- **版本号**：本 fork 自己编号（当前 `0.9.5`），与上游版本号不对应。
 
 ### 保留的部分
 
